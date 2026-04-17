@@ -96,6 +96,142 @@ System.out.println(IndexHelper.show(indices, 1, k));
 
 ---
 
+## 🗄️ **Vector Store & Metadata Filtering** *(v2.1.0)*
+
+VectorSearch4J now ships a high-level document-centric API on top of raw Faiss, with first-class metadata filtering and framework adapters.
+
+### **Core VectorStore API**
+
+```java
+// Build a store (flat L2, HNSW, or any custom Faiss index)
+FaissVectorStore store = VectorStoreBuilder.flatL2(384);
+// or:  VectorStoreBuilder.hnsw(384, 32)
+// or:  FaissVectorStore.builder().dimension(384).oversamplingFactor(5).build()
+
+// Add documents with metadata
+store.add(Document.builder()
+    .embedding(myEmbedding)
+    .content("Attention is all you need")
+    .metadata("source", "arxiv")
+    .metadata("year", 2017)
+    .metadata("tags", List.of("transformers", "nlp"))
+    .build());
+
+// Similarity search with metadata filter
+List<SearchResult> results = store.search(SearchRequest.builder()
+    .queryEmbedding(queryVec)
+    .topK(5)
+    .filter(MetadataFilter.and(
+        MetadataFilter.eq("source", "arxiv"),
+        MetadataFilter.gte("year", 2020)))
+    .build());
+
+results.forEach(r ->
+    System.out.printf("score=%.4f  content=%s%n",
+        r.getScore(), r.getDocument().getContent()));
+```
+
+### **Metadata Filter DSL**
+
+| Method | Description |
+|--------|-------------|
+| `MetadataFilter.eq(key, value)` | Exact equality |
+| `MetadataFilter.ne(key, value)` | Not equal |
+| `MetadataFilter.gt/gte/lt/lte(key, value)` | Numeric comparisons |
+| `MetadataFilter.in(key, collection)` | Value in set |
+| `MetadataFilter.notIn(key, collection)` | Value not in set |
+| `MetadataFilter.isNull/isNotNull(key)` | Null checks |
+| `MetadataFilter.and(f1, f2, ...)` | Logical AND |
+| `MetadataFilter.or(f1, f2, ...)` | Logical OR |
+| `MetadataFilter.not(f)` | Negation |
+
+Or use the fluent builder:
+
+```java
+MetadataFilter filter = MetadataFilterBuilder.newBuilder()
+    .eq("source", "arxiv")
+    .gte("year", 2022)
+    .in("language", List.of("en", "fr"))
+    .build();  // AND semantics by default; call .orMode() to switch
+```
+
+---
+
+## 🔗 **LangChain4j Integration** *(v2.1.0)*
+
+`FaissEmbeddingStore` implements LangChain4j's `EmbeddingStore<TextSegment>` — drop it into any LangChain4j pipeline:
+
+```xml
+<!-- Add langchain4j-core to your project -->
+<dependency>
+    <groupId>dev.langchain4j</groupId>
+    <artifactId>langchain4j-core</artifactId>
+    <version>0.36.0</version>
+</dependency>
+```
+
+```java
+EmbeddingStore<TextSegment> store = FaissEmbeddingStore.builder()
+    .dimension(384)
+    .oversamplingFactor(4)
+    .build();
+
+// Works with any LangChain4j EmbeddingStoreIngestor or retriever
+EmbeddingStoreIngestor ingestor = EmbeddingStoreIngestor.builder()
+    .embeddingModel(embeddingModel)
+    .embeddingStore(store)
+    .build();
+
+ingestor.ingest(document);
+
+// Search with LangChain4j native filter expressions
+EmbeddingSearchResult<TextSegment> result = store.search(
+    EmbeddingSearchRequest.builder()
+        .queryEmbedding(queryEmbedding)
+        .maxResults(5)
+        .filter(new And(
+            new IsEqualTo("source", "arxiv"),
+            new IsGreaterThanOrEqualTo("year", 2022)))
+        .build());
+```
+
+All LangChain4j filter types are supported: `IsEqualTo`, `IsNotEqualTo`, `IsGreaterThan`, `IsGreaterThanOrEqualTo`, `IsLessThan`, `IsLessThanOrEqualTo`, `IsIn`, `IsNotIn`, `And`, `Or`, `Not`.
+
+---
+
+## 🌿 **Spring AI Integration** *(v2.1.0)*
+
+`FaissVectorStoreAdapter` implements Spring AI's `VectorStore` interface:
+
+```xml
+<!-- Add spring-ai-core to your project -->
+<dependency>
+    <groupId>org.springframework.ai</groupId>
+    <artifactId>spring-ai-core</artifactId>
+    <version>1.0.0</version>
+</dependency>
+```
+
+```java
+@Bean
+VectorStore vectorStore() {
+    return FaissVectorStoreAdapter.builder()
+        .dimension(384)
+        .name("faiss-knowledge-base")
+        .build();
+}
+
+// Direct vector search with Spring AI filter expressions
+List<Document> docs = adapter.similaritySearch(
+    queryEmbedding, 10, 0.7,
+    new Filter(new Expression(ExpressionType.EQ,
+        new Key("source"), new Value("arxiv"))));
+```
+
+Spring AI filter expression types supported: `EQ`, `NE`, `GT`, `GTE`, `LT`, `LTE`, `IN`, `NIN`, `AND`, `OR`, `NOT`.
+
+---
+
 ## ✨ **Key Features**
 
 ### **Index Types Supported**
@@ -192,24 +328,27 @@ mvn test -Dtest=FaissTestRunner
 - [x] Comprehensive JavaDoc documentation
 - [x] Code quality improvements
 
-### **Phase 2: Enhanced Features** (Planned - v2.1.0)
-- [ ] Error handling with custom exceptions
-- [ ] Input validation and better error messages
-- [ ] SLF4J logging integration
-- [ ] Code quality tools (SpotBugs, Checkstyle)
+### **Phase 2: Enhanced Features** ✅ (Completed - v2.1.0)
+- [x] High-level `VectorStore` / `Document` / `DocumentMetadata` API
+- [x] Metadata filter DSL (`MetadataFilter`, `MetadataFilterBuilder`)
+- [x] LangChain4j `EmbeddingStore<TextSegment>` adapter
+- [x] Spring AI `VectorStore` adapter
+- [x] Filter serialization to/from plain maps (JSON-ready)
+- [x] `VectorStoreBuilder` convenience factory (flatL2, flatIP, HNSW)
+- [x] `AutoCloseable` resource lifecycle management
 
 ### **Phase 3: Advanced Capabilities** (Planned - v3.0.0)
 - [ ] Cross-platform support (macOS, Windows)
-- [ ] High-level fluent API layer
-- [ ] Async search operations
-- [ ] Resource lifecycle management (AutoCloseable)
+- [ ] Async / virtual-thread search API (Java 21)
+- [ ] Hybrid search (dense + sparse / BM25 fusion)
+- [ ] OpenTelemetry observability spans
 - [ ] Metrics and observability
 
 ### **Phase 4: Enterprise Features** (Future)
 - [ ] GPU support
-- [ ] Connection pooling
-- [ ] Batch processing utilities
-- [ ] Spring Boot integration
+- [ ] INT8/INT4 quantized index builder
+- [ ] Spring Boot auto-configuration starter
+- [ ] GraalVM native-image support
 - [ ] Cloud-native features
 
 ### **Enhancements by gdbsuel**
