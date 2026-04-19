@@ -1,10 +1,10 @@
 # VectorSearch4J
 
-**Modern Java bindings for Facebook's Faiss library** - Production-ready vector similarity search with enhanced features, comprehensive testing, and professional documentation.
+**Modern Java bindings for Facebook's Faiss library** - Production-ready vector similarity search with metadata filtering, LangChain4j and Spring AI adapters, comprehensive testing, and professional documentation.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Java 11+](https://img.shields.io/badge/Java-11%2B-blue.svg)](https://openjdk.java.net/)
-[![Version](https://img.shields.io/badge/version-2.0.0-green.svg)](https://github.com/gdbsuel/VectorSearch4J)
+[![Version](https://img.shields.io/badge/version-2.1.0-green.svg)](https://github.com/tgvinod/VectorSearch4J)
 
 ---
 
@@ -41,7 +41,8 @@ VectorSearch4J aims to provide a **robust, modern, and well-documented** Java in
    - Foundation for GPU support
    - Extensible design for additional features
    - Cross-platform compatibility roadmap
-   - High-level API layer (planned)
+   - High-level `VectorStore` / `Document` API with metadata filtering ✅
+   - LangChain4j and Spring AI framework adapters ✅
 
 ---
 
@@ -53,7 +54,7 @@ VectorSearch4J aims to provide a **robust, modern, and well-documented** Java in
 <dependency>
   <groupId>com.gdbsuel</groupId>
   <artifactId>VectorSearch4J</artifactId>
-  <version>2.0.0</version>
+  <version>2.1.0</version>
 </dependency>
 ```
 
@@ -249,12 +250,16 @@ Spring AI filter expression types supported: `EQ`, `NE`, `GT`, `GTE`, `LT`, `LTE
 - Cosine similarity (via normalization + IP)
 
 ### **Operations**
-- ✅ Add vectors to index
+- ✅ Add vectors to index (single and batch)
 - ✅ Search for k-nearest neighbors
+- ✅ Metadata-filtered similarity search
 - ✅ Range search
 - ✅ Save/load indices to/from disk
+- ✅ Document deletion by ID
 - ✅ Index statistics and metadata
 - ✅ Concurrent search operations (thread-safe)
+- ✅ LangChain4j `EmbeddingStore<TextSegment>` interface
+- ✅ Spring AI `VectorStore` interface
 
 ---
 
@@ -272,7 +277,7 @@ Spring AI filter expression types supported: `EQ`, `NE`, `GT`, `GTE`, `LT`, `LTE
 ### **Using Docker** (Recommended)
 
 ```bash
-git clone https://github.com/gdbsuel/VectorSearch4J.git
+git clone https://github.com/tgvinod/VectorSearch4J.git
 cd VectorSearch4J
 git submodule update --init
 docker build -t vectorsearch4j-source .
@@ -304,17 +309,26 @@ mvn clean test
 
 VectorSearch4J includes comprehensive test coverage:
 
+**Low-level Faiss index tests** (Linux only — require native library):
 - **OneFlat**: Basic IndexFlatL2 operations
 - **TwoIVFFlat**: Inverted file index with clustering
 - **ThreeIVFPQ**: Product quantization index
 - **FourHNSW**: HNSW graph-based index
 - **FiveIndexIO**: Index serialization/deserialization
-- **IndexHelperTest**: Utility method validation
 - **SixConcurrentSearch**: Thread safety and concurrent operations
+- **IndexHelperTest**: Utility method validation
+
+**High-level VectorStore tests** (pure-Java unit tests run on all platforms):
+- **MetadataFilterTest**: All filter predicates and `MetadataFilterBuilder`
+- **FaissVectorStoreTest**: Add, batch-add, metadata filtering, delete, `VectorStoreBuilder`
+- **FaissEmbeddingStoreTest**: LangChain4j adapter — ingest, search with filter expressions, remove
+- **FaissVectorStoreAdapterTest**: Spring AI adapter — filter conversion, search, delete
 
 Run all tests:
 ```bash
-mvn test -Dtest=FaissTestRunner
+mvn test -Dtest=FaissTestRunner   # low-level Faiss tests (Linux)
+mvn test -Dtest=MetadataFilterTest  # pure-Java filter tests (any platform)
+mvn test                            # everything
 ```
 
 ---
@@ -351,7 +365,7 @@ mvn test -Dtest=FaissTestRunner
 - [ ] GraalVM native-image support
 - [ ] Cloud-native features
 
-### **Enhancements by gdbsuel**
+### **Enhancements by tgvinod**
 - Java 11+ modernization
 - Expanded test suite (HNSW, IndexIO, concurrency, utilities)
 - Professional JavaDoc documentation
